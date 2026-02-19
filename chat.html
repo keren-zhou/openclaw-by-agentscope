@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgentScope</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7.21.4/babel.min.js"></script>
+    <script src="https://unpkg.com/marked@4.3.0/marked.min.js"></script>
+    <style>
+        /* ========== CSS Variables ========== */
+        :root {
+            --bg-primary: #212121;
+            --bg-secondary: #2f2f2f;
+            --bg-tertiary: #171717;
+            --bg-hover: #3a3a3a;
+            --bg-input: #303030;
+            --bg-user-msg: #303030;
+            --text-primary: #ececec;
+            --text-secondary: #b4b4b4;
+            --text-tertiary: #8e8e8e;
+            --border-color: #424242;
+            --border-light: #383838;
+            --accent: #10a37f;
+            --accent-hover: #0d8c6c;
+            --accent-dim: rgba(16, 163, 127, 0.15);
+            --tool-color: #c4a35a;
+            --tool-bg: rgba(196, 163, 90, 0.1);
+            --tool-result-color: #6aaa64;
+            --tool-result-bg: rgba(106, 170, 100, 0.08);
+            --error-color: #ef4444;
+            --error-bg: rgba(239, 68, 68, 0.1);
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+            --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
+            --radius-sm: 8px;
+            --radius-md: 16px;
+            --radius-lg: 24px;
+            --max-width: 768px;
+            --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+        }
+
+        /* ========== Reset & Base ========== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        #root {
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            gap: 0;
+        }
+
+        /* ========== Chat Container ========== */
+        .chat-container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex: 1;
+        }
+
+        /* ========== Header ========== */
+        .chat-header {
+            height: 56px;
+            padding: 0 20px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .chat-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .chat-header-left h1 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+
+        .header-badge {
+            font-size: 11px;
+            color: var(--text-tertiary);
+            background: var(--bg-hover);
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        .new-chat-button {
+            padding: 7px 16px;
+            background: transparent;
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            font-family: var(--font-main);
+        }
+
+        .new-chat-button:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            border-color: var(--text-tertiary);
+        }
+
+        /* ========== Messages Area ========== */
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 0;
+            background: var(--bg-primary);
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb:hover {
+            background: var(--text-tertiary);
+        }
+
+        /* ========== Message ========== */
+        .message {
+            padding: 12px 0;
+            animation: msgFadeIn 0.3s ease;
+        }
+
+        @keyframes msgFadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message-inner {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 0 24px;
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+        }
+
+        /* Avatar */
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .message.user .message-avatar {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            font-weight: 600;
+        }
+
+        .message.assistant .message-avatar {
+            background: var(--accent);
+            color: white;
+        }
+
+        .message-body {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .message-role {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: var(--text-primary);
+        }
+
+        .message-content {
+            font-size: 15px;
+            line-height: 1.7;
+            color: var(--text-primary);
+            word-wrap: break-word;
+        }
+
+        .message.user .message-content {
+            color: var(--text-primary);
+        }
+
+        /* ========== Content Items ========== */
+        .message-content-item {
+            margin-bottom: 8px;
+        }
+
+        .message-content-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .message-content-item.text {
+            line-height: 1.7;
+        }
+
+        .message-content-item.tool_use {
+            background: var(--tool-bg);
+            color: var(--tool-color);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: background 0.15s;
+            border-left: 3px solid var(--tool-color);
+            position: relative;
+        }
+
+        .message-content-item.tool_use.loading::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(to bottom,
+                transparent 0%,
+                var(--tool-color) 50%,
+                transparent 100%);
+            background-size: 100% 200%;
+            animation: loadingSlide 1.5s ease-in-out infinite;
+        }
+
+        @keyframes loadingSlide {
+            0% { background-position: 0% 0%; }
+            50% { background-position: 0% 100%; }
+            100% { background-position: 0% 0%; }
+        }
+
+        .message-content-item.tool_use:hover {
+            background: rgba(196, 163, 90, 0.18);
+        }
+
+        .message-content-item.tool_result {
+            background: var(--tool-result-bg);
+            color: var(--tool-result-color);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            margin-left: 20px;
+            border-left: 3px solid var(--tool-result-color);
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .tool-use-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tool-use-toggle {
+            font-size: 10px;
+            transition: transform 0.2s;
+            opacity: 0.7;
+        }
+
+        .tool-use-toggle.expanded {
+            transform: rotate(90deg);
+        }
+
+        .message-content-item.error {
+            background: var(--error-bg);
+            color: var(--error-color);
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            border-left: 3px solid var(--error-color);
+        }
+
+        /* ========== Loading Indicator ========== */
+        .loading-indicator {
+            display: inline-flex;
+            gap: 4px;
+            align-items: center;
+            padding: 4px 0;
+        }
+
+        .loading-indicator::before,
+        .loading-indicator::after,
+        .loading-indicator span {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--text-tertiary);
+            animation: dotPulse 1.4s ease-in-out infinite;
+        }
+
+        .loading-indicator::after {
+            animation-delay: 0.2s;
+        }
+
+        .loading-indicator span {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes dotPulse {
+            0%, 80%, 100% { transform: scale(0.5); opacity: 0.3; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        /* ========== Input Area ========== */
+        .chat-input-area {
+            padding: 0 24px 24px;
+            background: var(--bg-primary);
+        }
+
+        .chat-input-wrapper {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .chat-input-container {
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: border-color 0.2s;
+            position: relative;
+        }
+
+        .chat-input-container:focus-within {
+            border-color: var(--text-tertiary);
+        }
+
+        .chat-input {
+            width: 100%;
+            padding: 4px 0;
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            font-size: 15px;
+            font-family: var(--font-main);
+            resize: none;
+            outline: none;
+            line-height: 1.5;
+            max-height: 200px;
+            min-height: 24px;
+        }
+
+        .chat-input::placeholder {
+            color: var(--text-tertiary);
+        }
+
+        .chat-input:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .input-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .input-actions-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .input-actions-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Deep search toggle */
+        .deep-search-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+            color: var(--text-tertiary);
+        }
+
+        .deep-search-toggle:hover {
+            border-color: var(--text-tertiary);
+            color: var(--text-secondary);
+        }
+
+        .deep-search-toggle.active {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .toggle-label {
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .toggle-switch {
+            width: 28px;
+            height: 16px;
+            background: var(--border-color);
+            border-radius: 8px;
+            position: relative;
+            transition: background 0.3s;
+        }
+
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: var(--text-tertiary);
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: all 0.3s;
+        }
+
+        .deep-search-toggle.active .toggle-switch {
+            background: var(--accent);
+        }
+
+        .deep-search-toggle.active .toggle-switch::after {
+            transform: translateX(12px);
+            background: white;
+        }
+
+        /* Send Button */
+        .send-button {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+            flex-shrink: 0;
+        }
+
+        .send-button:hover:not(:disabled) {
+            background: var(--accent-hover);
+            transform: scale(1.05);
+        }
+
+        .send-button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .send-button svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        /* Stop Button */
+        .stop-button {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--text-tertiary);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+            flex-shrink: 0;
+        }
+
+        .stop-button:hover {
+            background: var(--text-secondary);
+        }
+
+        .stop-icon {
+            width: 12px;
+            height: 12px;
+            background: white;
+            border-radius: 2px;
+        }
+
+        /* ========== Skill Suggestions ========== */
+        .skill-suggestions {
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-lg);
+            max-height: 280px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+
+        .skill-item {
+            padding: 12px 16px;
+            cursor: pointer;
+            transition: background 0.15s;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .skill-item:last-child {
+            border-bottom: none;
+        }
+
+        .skill-item:hover,
+        .skill-item.selected {
+            background: var(--bg-hover);
+        }
+
+        .skill-name {
+            font-weight: 500;
+            color: var(--accent);
+            margin-bottom: 3px;
+            font-size: 14px;
+        }
+
+        .skill-description {
+            font-size: 12px;
+            color: var(--text-tertiary);
+            line-height: 1.4;
+        }
+
+        .skill-suggestions-empty {
+            padding: 16px;
+            color: var(--text-tertiary);
+            text-align: center;
+            font-size: 13px;
+        }
+
+        /* ========== Plan Panel ========== */
+        .plan-bubble {
+            width: 340px;
+            height: 100vh;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--border-light);
+            color: var(--text-primary);
+            padding: 24px 20px;
+            font-size: 14px;
+            line-height: 1.6;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            animation: slideInRight 0.25s ease-out;
+        }
+
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .plan-bubble strong {
+            font-size: 15px;
+            color: var(--text-primary);
+        }
+
+        .plan-description {
+            margin-top: 8px;
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .plan-subtasks {
+            margin-top: 16px;
+        }
+
+        .subtask-item {
+            background: var(--bg-hover);
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            margin-top: 8px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .subtask-state {
+            font-size: 16px;
+            line-height: 1;
+            flex-shrink: 0;
+            color: var(--accent);
+        }
+
+        .subtask-content {
+            flex: 1;
+        }
+
+        .subtask-name {
+            font-weight: 600;
+            margin-bottom: 3px;
+            font-size: 13px;
+        }
+
+        .subtask-description {
+            font-size: 12px;
+            color: var(--text-tertiary);
+        }
+
+        /* ========== Markdown Styles ========== */
+        .markdown-content {
+            line-height: 1.7;
+        }
+
+        .markdown-content h1,
+        .markdown-content h2,
+        .markdown-content h3,
+        .markdown-content h4,
+        .markdown-content h5,
+        .markdown-content h6 {
+            margin-top: 20px;
+            margin-bottom: 10px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .markdown-content h1 { font-size: 1.6em; }
+        .markdown-content h2 { font-size: 1.35em; }
+        .markdown-content h3 { font-size: 1.15em; }
+
+        .markdown-content p {
+            margin-bottom: 10px;
+        }
+
+        .markdown-content code {
+            background: rgba(255,255,255,0.08);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 0.88em;
+            color: #e2c08d;
+        }
+
+        .markdown-content pre {
+            background: var(--bg-tertiary);
+            padding: 16px;
+            border-radius: var(--radius-sm);
+            overflow-x: auto;
+            margin: 12px 0;
+            border: 1px solid var(--border-light);
+        }
+
+        .markdown-content pre code {
+            background: none;
+            padding: 0;
+            color: var(--text-primary);
+        }
+
+        .markdown-content ul,
+        .markdown-content ol {
+            margin-left: 20px;
+            margin-bottom: 10px;
+        }
+
+        .markdown-content li {
+            margin-bottom: 4px;
+        }
+
+        .markdown-content blockquote {
+            border-left: 3px solid var(--accent);
+            padding: 10px 16px;
+            margin: 10px 0;
+            color: var(--text-secondary);
+            background: rgba(16, 163, 127, 0.06);
+            border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        }
+
+        .markdown-content a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+
+        .markdown-content a:hover {
+            text-decoration: underline;
+        }
+
+        .markdown-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 12px 0;
+        }
+
+        .markdown-content table th,
+        .markdown-content table td {
+            border: 1px solid var(--border-color);
+            padding: 10px 12px;
+            text-align: left;
+        }
+
+        .markdown-content table th {
+            background: var(--bg-hover);
+            font-weight: 600;
+        }
+
+        .markdown-content table tr:hover {
+            background: rgba(255,255,255,0.02);
+        }
+
+        .markdown-content img {
+            max-width: 100%;
+            height: auto;
+            border-radius: var(--radius-sm);
+            display: block;
+        }
+
+        .markdown-content hr {
+            border: none;
+            border-top: 1px solid var(--border-color);
+            margin: 16px 0;
+        }
+
+        /* ========== Welcome Screen ========== */
+        .welcome-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            padding: 48px 24px;
+            text-align: center;
+        }
+
+        .welcome-logo {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            margin-bottom: 20px;
+        }
+
+        .welcome-title {
+            font-size: 28px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+            letter-spacing: -0.02em;
+        }
+
+        .welcome-subtitle {
+            font-size: 15px;
+            color: var(--text-tertiary);
+            max-width: 400px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // 配置 marked
+        if (typeof marked !== 'undefined') {
+            marked.setOptions({
+                breaks: true,
+                gfm: true
+            });
+        }
+
+        // 生成 UUID v4
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                const r = Math.random() * 16 | 0;
+                const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // 发送按钮 SVG 图标
+        const SendIcon = () => (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+        );
+
+        function ChatApp() {
+            const [sessionId] = useState(() => generateUUID());
+            const [messages, setMessages] = useState([]);
+            const [inputText, setInputText] = useState('');
+            const [isLoading, setIsLoading] = useState(false);
+            const [currentPlan, setCurrentPlan] = useState(null);
+            const [isAutoScroll, setIsAutoScroll] = useState(true);
+            const [deepSearch, setDeepSearch] = useState(false);
+            const [expandedToolUseIds, setExpandedToolUseIds] = useState(new Set());
+            const [skills, setSkills] = useState([]);
+            const [showSkillSuggestions, setShowSkillSuggestions] = useState(false);
+            const [selectedSkillIndex, setSelectedSkillIndex] = useState(0);
+            const messagesEndRef = useRef(null);
+            const messagesContainerRef = useRef(null);
+            const inputRef = useRef(null);
+            const userScrolledRef = useRef(false);
+            const isAutoScrollingRef = useRef(false);
+
+            // 自动调整 textarea 高度
+            const adjustTextareaHeight = useCallback(() => {
+                const textarea = inputRef.current;
+                if (textarea) {
+                    textarea.style.height = 'auto';
+                    textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px';
+                }
+            }, []);
+
+            // 加载技能列表
+            useEffect(() => {
+                const fetchSkills = async () => {
+                    try {
+                        const response = await fetch('/get_skills');
+                        if (response.ok) {
+                            const data = await response.json();
+                            let skillsList = [];
+                            if (Array.isArray(data)) {
+                                skillsList = data;
+                            } else if (data.skills && Array.isArray(data.skills)) {
+                                skillsList = data.skills;
+                            } else if (typeof data === 'object') {
+                                skillsList = Object.values(data);
+                            }
+                            setSkills(skillsList);
+                        }
+                    } catch (error) {
+                        console.error('加载技能列表失败:', error);
+                    }
+                };
+                fetchSkills();
+            }, []);
+
+            // 监听输入变化，显示/隐藏技能提示
+            useEffect(() => {
+                const slashIndex = inputText.indexOf('/');
+                if (slashIndex !== -1) {
+                    const query = inputText.substring(slashIndex + 1).toLowerCase().trim();
+                    if (skills.length === 0) {
+                        setShowSkillSuggestions(false);
+                    } else if (query === '') {
+                        setShowSkillSuggestions(true);
+                    } else {
+                        const filteredSkills = skills.filter(skill => {
+                            const skillName = skill.name || '';
+                            const skillDesc = skill.description || '';
+                            return skillName.toLowerCase().includes(query) || 
+                                   skillDesc.toLowerCase().includes(query);
+                        });
+                        setShowSkillSuggestions(filteredSkills.length > 0);
+                    }
+                    setSelectedSkillIndex(0);
+                } else {
+                    setShowSkillSuggestions(false);
+                }
+            }, [inputText, skills]);
+
+            // 渲染 Plan
+            const renderPlan = (plan) => {
+                if (!plan) return null;
+                const getStateIcon = (state) => {
+                    switch (state) {
+                        case 'done': return '✓';
+                        case 'in_progress': return '⟳';
+                        case 'abandoned': return '✗';
+                        default: return '○';
+                    }
+                };
+                const getStateText = (state) => {
+                    switch (state) {
+                        case 'done': return '已完成';
+                        case 'in_progress': return '进行中';
+                        case 'abandoned': return '已放弃';
+                        default: return '待处理';
+                    }
+                };
+                return (
+                    <div className="plan-bubble">
+                        <strong>📋 {plan.name || '计划'}</strong>
+                        {plan.description && <div className="plan-description">{plan.description}</div>}
+                        {plan.subtasks && plan.subtasks.length > 0 && (
+                            <div className="plan-subtasks">
+                                {plan.subtasks.map((subtask, idx) => (
+                                    <div key={idx} className="subtask-item">
+                                        <div className="subtask-state" title={getStateText(subtask.state)}>
+                                            {getStateIcon(subtask.state)}
+                                        </div>
+                                        <div className="subtask-content">
+                                            <div className="subtask-name">{subtask.name}</div>
+                                            {subtask.description && (
+                                                <div className="subtask-description">{subtask.description}</div>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const scrollToBottom = () => {
+                if (messagesEndRef.current) {
+                    isAutoScrollingRef.current = true;
+                    messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+                    setTimeout(() => { isAutoScrollingRef.current = false; }, 600);
+                }
+            };
+
+            useEffect(() => {
+                if (!userScrolledRef.current) {
+                    const timer = setTimeout(() => scrollToBottom(), 50);
+                    return () => clearTimeout(timer);
+                }
+            }, [messages, currentPlan]);
+
+            const handleScroll = () => {
+                const container = messagesContainerRef.current;
+                if (!container || isAutoScrollingRef.current) return;
+                const { scrollTop, scrollHeight, clientHeight } = container;
+                if (scrollHeight - scrollTop - clientHeight > 100) {
+                    userScrolledRef.current = true;
+                }
+            };
+
+            const stopGeneration = async () => {
+                try {
+                    const response = await fetch(`/stop?session_id=${encodeURIComponent(sessionId)}`);
+                    if (response.ok) setIsLoading(false);
+                } catch (error) {
+                    console.error('打断请求错误:', error);
+                }
+            };
+
+            const sendMessage = async () => {
+                if (!inputText.trim() || isLoading) return;
+                const userMessage = { role: 'user', content: inputText.trim() };
+                userScrolledRef.current = false;
+                setMessages(prev => [...prev, userMessage, { role: 'assistant', contents: [] }]);
+                setInputText('');
+                setIsLoading(true);
+                // 重置 textarea 高度
+                if (inputRef.current) inputRef.current.style.height = 'auto';
+
+                try {
+                    const response = await fetch(
+                        `/chat?session_id=${encodeURIComponent(sessionId)}&query=${encodeURIComponent(userMessage.content)}&deepresearch=${deepSearch}`
+                    );
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+                    let messageBlocks = new Map();
+                    let messageIdOrder = [];
+                    
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
+                        const lines = buffer.split('\n\n');
+                        buffer = lines.pop() || '';
+                        
+                        for (const line of lines) {
+                            if (line.startsWith('data: ')) {
+                                try {
+                                    const data = JSON.parse(line.slice(6));
+                                    const msgId = data.msg_id || 'unknown';
+                                    if (data.plan !== undefined) setCurrentPlan(data.plan || null);
+                                    if (!messageBlocks.has(msgId)) messageIdOrder.push(msgId);
+                                    messageBlocks.set(msgId, data.contents || []);
+                                    
+                                    setMessages(prev => {
+                                        const newMessages = [...prev];
+                                        const lastMsg = newMessages[newMessages.length - 1];
+                                        const allContents = [];
+                                        for (const id of messageIdOrder) {
+                                            const blockContents = messageBlocks.get(id);
+                                            if (blockContents && blockContents.length > 0) {
+                                                allContents.push(...blockContents);
+                                            }
+                                        }
+                                        if (lastMsg && lastMsg.role === 'assistant') {
+                                            newMessages[newMessages.length - 1] = {
+                                                role: 'assistant', contents: allContents
+                                            };
+                                        } else {
+                                            newMessages.push({ role: 'assistant', contents: allContents });
+                                        }
+                                        return newMessages;
+                                    });
+                                } catch (e) {
+                                    console.error('Failed to parse SSE data:', e);
+                                }
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error sending message:', error);
+                    setMessages(prev => [...prev, {
+                        role: 'assistant',
+                        contents: [{ type: 'error', content: `错误: ${error.message}` }]
+                    }]);
+                } finally {
+                    setIsLoading(false);
+                    setTimeout(() => { if (inputRef.current) inputRef.current.focus(); }, 100);
+                }
+            };
+
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (showSkillSuggestions) {
+                        selectSkill(selectedSkillIndex);
+                    } else {
+                        sendMessage();
+                    }
+                } else if (e.key === 'ArrowDown' && showSkillSuggestions) {
+                    e.preventDefault();
+                    const filteredSkills = getFilteredSkills();
+                    setSelectedSkillIndex(prev => prev < filteredSkills.length - 1 ? prev + 1 : prev);
+                } else if (e.key === 'ArrowUp' && showSkillSuggestions) {
+                    e.preventDefault();
+                    setSelectedSkillIndex(prev => prev > 0 ? prev - 1 : 0);
+                } else if (e.key === 'Escape' && showSkillSuggestions) {
+                    e.preventDefault();
+                    setShowSkillSuggestions(false);
+                }
+            };
+
+            const getFilteredSkills = () => {
+                const slashIndex = inputText.indexOf('/');
+                if (slashIndex === -1) return [];
+                const query = inputText.substring(slashIndex + 1).toLowerCase().trim();
+                if (query === '') return skills;
+                return skills.filter(skill => {
+                    const skillName = skill.name || '';
+                    const skillDesc = skill.description || '';
+                    return skillName.toLowerCase().includes(query) || 
+                           skillDesc.toLowerCase().includes(query);
+                });
+            };
+
+            const selectSkill = (index) => {
+                const filteredSkills = getFilteredSkills();
+                if (index >= 0 && index < filteredSkills.length) {
+                    const skill = filteredSkills[index];
+                    const slashIndex = inputText.indexOf('/');
+                    const beforeSlash = slashIndex > 0 ? inputText.substring(0, slashIndex) : '';
+                    setInputText(`${beforeSlash}/${skill.name} `);
+                    setShowSkillSuggestions(false);
+                    setTimeout(() => {
+                        if (inputRef.current) {
+                            inputRef.current.focus();
+                            inputRef.current.setSelectionRange(
+                                inputRef.current.value.length,
+                                inputRef.current.value.length
+                            );
+                        }
+                    }, 0);
+                }
+            };
+
+            const toggleToolUse = (toolUseId) => {
+                setExpandedToolUseIds(prev => {
+                    const newSet = new Set(prev);
+                    if (newSet.has(toolUseId)) newSet.delete(toolUseId);
+                    else newSet.add(toolUseId);
+                    return newSet;
+                });
+            };
+
+            const findToolResult = (toolUseId) => {
+                for (const msg of messages) {
+                    if (msg.role === 'assistant' && msg.contents) {
+                        const toolResult = msg.contents.find(
+                            item => item.type === 'tool_result' && item.tool_use_id === toolUseId
+                        );
+                        if (toolResult) return toolResult;
+                    }
+                }
+                return null;
+            };
+
+            const hasMessages = messages.length > 0;
+
+            return (
+                <>
+                    <div className="chat-container">
+                        {/* Header */}
+                        <div className="chat-header">
+                            <div className="chat-header-left">
+                                <h1>AgentScope</h1>
+                            </div>
+                            <button className="new-chat-button" onClick={() => window.location.reload()}>
+                                + 新对话
+                            </button>
+                        </div>
+
+                        {/* Messages or Welcome */}
+                        {!hasMessages ? (
+                            <div className="welcome-screen">
+                                <div className="welcome-logo">✦</div>
+                                <div className="welcome-title">你好，有什么可以帮你？</div>
+                                <div className="welcome-subtitle">我是 AgentScope 超级助理，可以搜索信息、分析文件、执行命令</div>
+                            </div>
+                        ) : (
+                            <div className="chat-messages" ref={messagesContainerRef} onScroll={handleScroll}>
+                                {messages.map((message, index) => (
+                                    <div key={index} className={`message ${message.role}`}>
+                                        <div className="message-inner">
+                                            <div className="message-avatar">
+                                                {message.role === 'user' ? '你' : '✦'}
+                                            </div>
+                                            <div className="message-body">
+                                                <div className="message-role">
+                                                    {message.role === 'user' ? '你' : 'AgentScope'}
+                                                </div>
+                                                <div className="message-content">
+                                                    {message.role === 'user' ? (
+                                                        <div>{message.content}</div>
+                                                    ) : (
+                                                        <div>
+                                                            {message.contents.map((item, idx) => {
+                                                                if (item.type === 'tool_result') return null;
+                                                                if (item.type === 'text' && typeof marked !== 'undefined') {
+                                                                    return (
+                                                                        <div 
+                                                                            key={idx}
+                                                                            className="message-content-item text markdown-content"
+                                                                            dangerouslySetInnerHTML={{ __html: marked.parse(item.content || '') }}
+                                                                        />
+                                                                    );
+                                                                }
+                                                                if (item.type === 'tool_use') {
+                                                                    const toolUseId = item.tool_use_id;
+                                                                    const isExpanded = expandedToolUseIds.has(toolUseId);
+                                                                    const toolResult = findToolResult(toolUseId);
+                                                                    const isLastMessage = index === messages.length - 1;
+                                                                    const showLoading = !toolResult && isLastMessage && isLoading;
+                                                                    return (
+                                                                        <div key={idx}>
+                                                                            <div 
+                                                                                className={`message-content-item tool_use ${showLoading ? 'loading' : ''}`}
+                                                                                onClick={() => toggleToolUse(toolUseId)}
+                                                                            >
+                                                                                <div className="tool-use-header">
+                                                                                    <span className={`tool-use-toggle ${isExpanded ? 'expanded' : ''}`}>▶</span>
+                                                                                    <span>{item.content}</span>
+                                                                                </div>
+                                                                            </div>
+                                                                            {isExpanded && toolResult && (
+                                                                                <div className="message-content-item tool_result">
+                                                                                    {toolResult.content}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                                return (
+                                                                    <div key={idx} className={`message-content-item ${item.type}`}>
+                                                                        {item.content}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                            {index === messages.length - 1 && isLoading && (
+                                                                <div style={{ marginTop: '8px' }}>
+                                                                    <span className="loading-indicator"><span></span></span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                                <div ref={messagesEndRef} />
+                            </div>
+                        )}
+
+                        {/* Input Area */}
+                        <div className="chat-input-area">
+                            <div className="chat-input-wrapper">
+                                {showSkillSuggestions && (
+                                    <div className="skill-suggestions">
+                                        {getFilteredSkills().length > 0 ? (
+                                            getFilteredSkills().map((skill, index) => (
+                                                <div 
+                                                    key={skill.name}
+                                                    className={`skill-item ${index === selectedSkillIndex ? 'selected' : ''}`}
+                                                    onClick={() => selectSkill(index)}
+                                                    onMouseEnter={() => setSelectedSkillIndex(index)}
+                                                >
+                                                    <div className="skill-name">/{skill.name}</div>
+                                                    {skill.description && (
+                                                        <div className="skill-description">{skill.description}</div>
+                                                    )}
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="skill-suggestions-empty">没有找到匹配的技能</div>
+                                        )}
+                                    </div>
+                                )}
+                                <div className="chat-input-container">
+                                    <textarea
+                                        ref={inputRef}
+                                        className="chat-input"
+                                        placeholder="给 AgentScope 发消息（输入 / 查看技能）"
+                                        value={inputText}
+                                        onChange={(e) => {
+                                            setInputText(e.target.value);
+                                            adjustTextareaHeight();
+                                        }}
+                                        onKeyDown={handleKeyPress}
+                                        disabled={isLoading}
+                                        rows={1}
+                                    />
+                                    <div className="input-actions">
+                                        <div className="input-actions-left">
+                                            <div 
+                                                className={`deep-search-toggle ${deepSearch ? 'active' : ''}`}
+                                                onClick={() => setDeepSearch(!deepSearch)}
+                                            >
+                                                <span className="toggle-label">深度研究</span>
+                                                <div className="toggle-switch"></div>
+                                            </div>
+                                        </div>
+                                        <div className="input-actions-right">
+                                            {isLoading ? (
+                                                <button className="stop-button" onClick={stopGeneration} title="停止生成">
+                                                    <div className="stop-icon"></div>
+                                                </button>
+                                            ) : (
+                                                <button 
+                                                    className="send-button" 
+                                                    onClick={sendMessage} 
+                                                    disabled={!inputText.trim()}
+                                                    title="发送"
+                                                >
+                                                    <SendIcon />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Plan Side Panel */}
+                    {currentPlan && renderPlan(currentPlan)}
+                </>
+            );
+        }
+
+        ReactDOM.render(<ChatApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
