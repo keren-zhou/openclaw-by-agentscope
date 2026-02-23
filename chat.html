@@ -474,6 +474,95 @@
             background: white;
         }
 
+        /* Upload Button */
+        .upload-button {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--text-tertiary);
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+            flex-shrink: 0;
+        }
+
+        .upload-button:hover {
+            color: var(--text-primary);
+            background: var(--bg-hover);
+        }
+
+        .upload-button svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        /* Image Preview Area */
+        .image-preview-area {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 4px 0;
+        }
+
+        .image-preview-item {
+            position: relative;
+            width: 80px;
+            height: 80px;
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            animation: msgFadeIn 0.2s ease;
+        }
+
+        .image-preview-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .image-preview-remove {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            line-height: 1;
+            transition: background 0.15s;
+        }
+
+        .image-preview-remove:hover {
+            background: var(--error-color);
+        }
+
+        /* User message images */
+        .user-message-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .user-message-images img {
+            max-width: 200px;
+            max-height: 200px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            object-fit: contain;
+        }
+
         /* Send Button */
         .send-button {
             width: 36px;
@@ -802,6 +891,71 @@
             color: var(--text-tertiary);
             max-width: 400px;
         }
+
+        /* Queue bar above input */
+        .queue-bar {
+            margin-bottom: 8px;
+        }
+
+        .queue-bar-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 14px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            margin-bottom: 4px;
+            animation: msgFadeIn 0.2s ease;
+        }
+
+        .queue-bar-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--tool-color);
+            animation: dotPulse 1.4s ease-in-out infinite;
+            flex-shrink: 0;
+        }
+
+        .queue-bar-text {
+            flex: 1;
+            font-size: 13px;
+            color: var(--text-secondary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .queue-bar-label {
+            font-size: 11px;
+            color: var(--tool-color);
+            background: var(--tool-bg);
+            padding: 1px 6px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .queue-bar-cancel {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--text-tertiary);
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+
+        .queue-bar-cancel:hover {
+            background: var(--error-bg);
+            color: var(--error-color);
+        }
     </style>
 </head>
 <body>
@@ -847,11 +1001,60 @@
             const [skills, setSkills] = useState([]);
             const [showSkillSuggestions, setShowSkillSuggestions] = useState(false);
             const [selectedSkillIndex, setSelectedSkillIndex] = useState(0);
+            const [requestId, setRequestId] = useState(null);
+            const [pendingImages, setPendingImages] = useState([]);
+            const [queuedMessages, setQueuedMessages] = useState([]);
             const messagesEndRef = useRef(null);
             const messagesContainerRef = useRef(null);
             const inputRef = useRef(null);
+            const fileInputRef = useRef(null);
             const userScrolledRef = useRef(false);
             const isAutoScrollingRef = useRef(false);
+            const isProcessingRef = useRef(false);
+
+            // 图片文件转 base64
+            const fileToBase64 = (file) => {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            };
+
+            // 处理图片选择
+            const handleImageSelect = async (files) => {
+                const imageFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+                if (imageFiles.length === 0) return;
+                const newImages = [];
+                for (const file of imageFiles) {
+                    const dataUrl = await fileToBase64(file);
+                    newImages.push({ id: generateUUID(), dataUrl, name: file.name });
+                }
+                setPendingImages(prev => [...prev, ...newImages]);
+            };
+
+            // 移除待发送图片
+            const removeImage = (id) => {
+                setPendingImages(prev => prev.filter(img => img.id !== id));
+            };
+
+            // 粘贴图片
+            const handlePaste = async (e) => {
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                const imageFiles = [];
+                for (const item of items) {
+                    if (item.type.startsWith('image/')) {
+                        const file = item.getAsFile();
+                        if (file) imageFiles.push(file);
+                    }
+                }
+                if (imageFiles.length > 0) {
+                    e.preventDefault();
+                    await handleImageSelect(imageFiles);
+                }
+            };
 
             // 自动调整 textarea 高度
             const adjustTextareaHeight = useCallback(() => {
@@ -866,7 +1069,7 @@
             useEffect(() => {
                 const fetchSkills = async () => {
                     try {
-                        const response = await fetch('/get_skills');
+                        const response = await fetch('/get_commands');
                         if (response.ok) {
                             const data = await response.json();
                             let skillsList = [];
@@ -980,27 +1183,70 @@
 
             const stopGeneration = async () => {
                 try {
-                    const response = await fetch(`/stop?session_id=${encodeURIComponent(sessionId)}`);
-                    if (response.ok) setIsLoading(false);
+                    if (!requestId) return;
+                    const response = await fetch(`/stop?session_id=${encodeURIComponent(sessionId)}&request_id=${encodeURIComponent(requestId)}`);
+                    if (response.ok) {
+                        setIsLoading(false);
+                        setCurrentPlan(null);
+                    }
                 } catch (error) {
                     console.error('打断请求错误:', error);
                 }
             };
 
             const sendMessage = async () => {
-                if (!inputText.trim() || isLoading) return;
-                const userMessage = { role: 'user', content: inputText.trim() };
-                userScrolledRef.current = false;
-                setMessages(prev => [...prev, userMessage, { role: 'assistant', contents: [] }]);
+                if (!inputText.trim() && pendingImages.length === 0) return;
+                const currentImages = [...pendingImages];
+                const userMessage = { role: 'user', content: inputText.trim(), images: currentImages.map(img => img.dataUrl) };
                 setInputText('');
-                setIsLoading(true);
-                // 重置 textarea 高度
+                setPendingImages([]);
                 if (inputRef.current) inputRef.current.style.height = 'auto';
 
+                // 构建 content 数组（TextBlock + ImageBlock）
+                const contentBlocks = [];
+                if (userMessage.content) {
+                    contentBlocks.push({ type: 'text', text: userMessage.content });
+                }
+                for (const img of currentImages) {
+                    const match = img.dataUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
+                    if (match) {
+                        contentBlocks.push({ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } });
+                    }
+                }
+
+                const queueItem = { id: generateUUID(), userMessage, contentBlocks };
+
+                if (isProcessingRef.current) {
+                    // 正在处理中，加入等待队列（不放入对话区）
+                    setQueuedMessages(prev => [...prev, queueItem]);
+                    return;
+                }
+
+                // 直接处理
+                userScrolledRef.current = false;
+                setMessages(prev => [...prev, userMessage, { role: 'assistant', contents: [] }]);
+                await processMessage(queueItem);
+            };
+
+            // 取消排队消息
+            const cancelQueueItem = (id) => {
+                setQueuedMessages(prev => prev.filter(item => item.id !== id));
+            };
+
+            const processMessage = async (queueItem) => {
+                isProcessingRef.current = true;
+                setIsLoading(true);
+
                 try {
-                    const response = await fetch(
-                        `/chat?session_id=${encodeURIComponent(sessionId)}&query=${encodeURIComponent(userMessage.content)}&deepresearch=${deepSearch}`
-                    );
+                    const response = await fetch('/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            session_id: sessionId,
+                            content: queueItem.contentBlocks,
+                            deepresearch: deepSearch
+                        })
+                    });
                     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
                     const reader = response.body.getReader();
@@ -1020,6 +1266,47 @@
                             if (line.startsWith('data: ')) {
                                 try {
                                     const data = JSON.parse(line.slice(6));
+
+                                    // 保存 request_id（用于停止功能）
+                                    if (data.request_id) {
+                                        setRequestId(data.request_id);
+                                        continue;
+                                    }
+
+                                    // 处理取消事件
+                                    if (data.cancel) {
+                                        setMessages(prev => {
+                                            const newMessages = [...prev];
+                                            const lastMsg = newMessages[newMessages.length - 1];
+                                            if (lastMsg && lastMsg.role === 'assistant') {
+                                                const cancelContent = { type: 'text', content: '*已取消生成*' };
+                                                newMessages[newMessages.length - 1] = {
+                                                    role: 'assistant',
+                                                    contents: [...(lastMsg.contents || []), cancelContent]
+                                                };
+                                            }
+                                            return newMessages;
+                                        });
+                                        continue;
+                                    }
+
+                                    // 处理错误事件
+                                    if (data.error) {
+                                        setMessages(prev => {
+                                            const newMessages = [...prev];
+                                            const lastMsg = newMessages[newMessages.length - 1];
+                                            if (lastMsg && lastMsg.role === 'assistant') {
+                                                const errorContent = { type: 'error', content: `错误: ${data.error}` };
+                                                newMessages[newMessages.length - 1] = {
+                                                    role: 'assistant',
+                                                    contents: [...(lastMsg.contents || []), errorContent]
+                                                };
+                                            }
+                                            return newMessages;
+                                        });
+                                        continue;
+                                    }
+
                                     const msgId = data.msg_id || 'unknown';
                                     if (data.plan !== undefined) setCurrentPlan(data.plan || null);
                                     if (!messageBlocks.has(msgId)) messageIdOrder.push(msgId);
@@ -1058,12 +1345,25 @@
                     }]);
                 } finally {
                     setIsLoading(false);
+                    isProcessingRef.current = false;
                     setTimeout(() => { if (inputRef.current) inputRef.current.focus(); }, 100);
+
+                    // 处理队列中的下一条消息
+                    setQueuedMessages(prev => {
+                        if (prev.length === 0) return prev;
+                        const [nextItem, ...rest] = prev;
+                        // 将队首消息加入对话区 + assistant 占位
+                        userScrolledRef.current = false;
+                        setMessages(msgs => [...msgs, nextItem.userMessage, { role: 'assistant', contents: [] }]);
+                        // 延迟处理，让 UI 先更新
+                        setTimeout(() => processMessage(nextItem), 100);
+                        return rest;
+                    });
                 }
             };
 
             const handleKeyPress = (e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     if (showSkillSuggestions) {
                         selectSkill(selectedSkillIndex);
@@ -1173,7 +1473,16 @@
                                                 </div>
                                                 <div className="message-content">
                                                     {message.role === 'user' ? (
-                                                        <div>{message.content}</div>
+                                                        <div>
+                                                            {message.content && <div>{message.content}</div>}
+                                                            {message.images && message.images.length > 0 && (
+                                                                <div className="user-message-images">
+                                                                    {message.images.map((src, imgIdx) => (
+                                                                        <img key={imgIdx} src={src} alt={`图片 ${imgIdx + 1}`} />
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     ) : (
                                                         <div>
                                                             {message.contents.map((item, idx) => {
@@ -1237,6 +1546,22 @@
                         {/* Input Area */}
                         <div className="chat-input-area">
                             <div className="chat-input-wrapper">
+                                {/* 排队消息提示条 */}
+                                {queuedMessages.length > 0 && (
+                                    <div className="queue-bar">
+                                        {queuedMessages.map(item => (
+                                            <div key={item.id} className="queue-bar-item">
+                                                <span className="queue-bar-dot"></span>
+                                                <span className="queue-bar-text">
+                                                    {item.userMessage.content || '图片消息'}
+                                                    {item.userMessage.images && item.userMessage.images.length > 0 && item.userMessage.content ? ` (+${item.userMessage.images.length}张图片)` : ''}
+                                                </span>
+                                                <span className="queue-bar-label">排队中</span>
+                                                <button className="queue-bar-cancel" onClick={() => cancelQueueItem(item.id)} title="取消">✕</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                                 {showSkillSuggestions && (
                                     <div className="skill-suggestions">
                                         {getFilteredSkills().length > 0 ? (
@@ -1259,6 +1584,16 @@
                                     </div>
                                 )}
                                 <div className="chat-input-container">
+                                    {pendingImages.length > 0 && (
+                                        <div className="image-preview-area">
+                                            {pendingImages.map(img => (
+                                                <div key={img.id} className="image-preview-item">
+                                                    <img src={img.dataUrl} alt={img.name} />
+                                                    <button className="image-preview-remove" onClick={() => removeImage(img.id)} title="移除">✕</button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                     <textarea
                                         ref={inputRef}
                                         className="chat-input"
@@ -1269,11 +1604,24 @@
                                             adjustTextareaHeight();
                                         }}
                                         onKeyDown={handleKeyPress}
-                                        disabled={isLoading}
+                                        onPaste={handlePaste}
                                         rows={1}
+                                    />
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        style={{ display: 'none' }}
+                                        onChange={(e) => { handleImageSelect(e.target.files); e.target.value = ''; }}
                                     />
                                     <div className="input-actions">
                                         <div className="input-actions-left">
+                                            <button className="upload-button" onClick={() => fileInputRef.current?.click()} title="上传图片">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                                                </svg>
+                                            </button>
                                             <div 
                                                 className={`deep-search-toggle ${deepSearch ? 'active' : ''}`}
                                                 onClick={() => setDeepSearch(!deepSearch)}
@@ -1291,7 +1639,7 @@
                                                 <button 
                                                     className="send-button" 
                                                     onClick={sendMessage} 
-                                                    disabled={!inputText.trim()}
+                                                    disabled={!inputText.trim() && pendingImages.length === 0}
                                                     title="发送"
                                                 >
                                                     <SendIcon />

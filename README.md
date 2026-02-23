@@ -1,6 +1,6 @@
 # 🐾 OpenClaw
 
-OpenClaw 是一个基于 AgentScope 框架和 FastAPI 构建的智能 AI 助理系统。它采用 ReAct 推理模式，集成了工具调用（Tool）、MCP 协议、技能系统（Skill）、子代理委托（Subagent）等多种能力，支持流式对话和深度研究模式。
+OpenClaw 是一个基于 AgentScope 框架和 FastAPI 构建的智能 AI 助理系统。它采用 ReAct 推理模式，集成了工具调用（Tool）、MCP 协议、技能系统（Skill）、子代理委托（Subagent）等多种能力，支持流式对话、图片上传和深度研究模式。
 
 ## 📸 预览
 
@@ -17,7 +17,7 @@ OpenClaw 是一个基于 AgentScope 框架和 FastAPI 构建的智能 AI 助理�
 ```
 用户输入 → React 前端 → FastAPI (/chat SSE) → ReActAgent 推理循环 → 流式返回
                                                     │
-                                                    ├─ 推理 → Qwen3-Max 生成下一步动作
+                                                    ├─ 推理 → Qwen3.5-Plus 生成下一步动作
                                                     ├─ 行动 → 调用 Tool / MCP / Subagent
                                                     │          └─ 参考 Skill 流程指南编排工具调用
                                                     └─ 循环 → 直到生成最终文本回复
@@ -29,10 +29,10 @@ OpenClaw 是一个基于 AgentScope 框架和 FastAPI 构建的智能 AI 助理�
 
 | 模型 | 角色 | 用途 |
 |------|------|------|
-| **Qwen3-Max** | 主推理模型 | Agent 核心推理、工具选择、回答生成、联网搜索 |
-| **Qwen-Flash** | 压缩模型 | 当上下文超过 20 万字符时，负责压缩历史对话（保留最近 5 轮） |
+| **Qwen3.5-Plus** | 主推理模型 | Agent 核心推理、工具选择、回答生成、联网搜索 |
+| **Qwen3.5-Plus** | 压缩模型 | 当上下文超过 60 万字符时，压缩历史对话（保留最近 5 轮） |
 
-主模型通过 `OpenAIChatModelCached` 封装，自动为最后一条消息注入阿里云百炼的 **ephemeral cache** 标记，利用上下文缓存减少重复计算、降低延迟和 API 成本。
+主模型通过 `OpenAIChatModelCached` 封装，自动为最后一条消息注入阿里云百炼的 **ephemeral cache** 标记，利用上下文缓存减少重复计算、降低延迟和 API 成本。模型支持多模态输入，前端图片以 `ImageBlock`（base64）格式传入。
 
 ### Tool — 原子工具
 
@@ -64,14 +64,14 @@ Agent 不会直接"调用" Skill，而是：
 
 ### MCP — 外部服务集成
 
-通过 mcp 集成外部服务，支持两种模式：
+通过 MCP 集成外部服务，在 `session.py` 中统一管理：
 
 | 类型 | 实现 | 连接方式 | 生命周期 |
-|------|------|---------|---------|
+|------|------|---------|---------| 
 | **Stateless** | `HttpStatelessClient` | 每次请求独立 | 无状态，即用即走 |
-| **Stateful** | `HttpStatefulClient` + `StatefulMCPManager` | 保持 WebSocket/SSE 长连接 | 会话级，5 分钟空闲后自动释放 |
+| **Stateful** | `HttpStatefulClient` / `StdIOStatefulClient` | 保持长连接 | 会话级，空闲后自动释放 |
 
-`StatefulMCPManager`（`mcp_session.py`）管理所有有状态 MCP 连接：
+`MCPWrapper`（`session.py`）管理所有有状态 MCP 连接：
 - 按 `session_id` 隔离，每个会话有独立的 MCP 客户端池
 - 通过 Agent Hook（`pre_reasoning`、`pre_acting` 等）自动续期心跳
 - 超时后优雅释放连接，防止资源泄漏
@@ -86,19 +86,82 @@ Agent 不会直接"调用" Skill，而是：
 
 ### 深度研究模式（Planning）
 
-启用深度研究后，Agent 会创建 `PlanNotebook`，自动将复杂任务分解为子任务并逐步执行：
+启用深度研究后，系统**强制** Agent 创建 `PlanNotebook`，通过注入 `DEEPRESEARCH_PROMPT` 确保 Agent 必须先制定计划再执行：
 
 ```
 用户: "请给我制定一个上海3日游攻略"
 
-Agent 分解为:
+Agent 强制分解为:
 ├── ✓ 整合现有攻略信息
 ├── ✓ 设计3日行程
 ├── ⟳ 补充美食与住宿建议
 └── ○ 生成最终攻略文档
 ```
 
-计划状态（`todo` / `in_progress` / `done` / `abandoned`）通过 SSE 实时推送，前端右侧面板动态展示。
+- Agent **必须先调用 `create_plan`** 分解子任务，不允许跳过
+- 每个子任务需多轮搜索，确保信息充分
+- 最终输出结构化研究报告
+- 计划状态（`todo` / `in_progress` / `done` / `abandoned`）通过 SSE 实时推送，前端右侧面板动态展示
+- 终止生成时，Plan 面板自动关闭
+
+### 前端功能
+
+前端为 React 单页应用（暗色主题），核心功能：
+
+- **流式对话** — SSE 实时渲染 Agent 的推理过程和工具调用
+- **图片上传** — 支持点击上传、Ctrl+V 粘贴、多图发送，图片以 base64 `ImageBlock` 格式传入 Agent
+- **消息排队** — Agent 回复过程中可继续发送新消息，排队消息显示在输入框上方，支持取消
+- **深度研究面板** — 右侧实时展示子任务计划和执行状态
+- **技能提示** — 输入 `/` 弹出可用 Skill 列表，快速选择
+- **中文输入法兼容** — 正确处理 IME 组合输入，回车确认候选词不会误触发送
+
+### 异步架构与请求排队
+
+系统基于 **asyncio 事件驱动**架构，关键并发机制如下：
+
+#### 请求生命周期
+
+```
+前端 POST /chat → 创建 AgentRequest（含独立 response_queue）
+                    → Session.add_request() 入队
+                    → agent_runner 循环取出请求逐个处理
+                    → SSE 流式推送到 response_queue → 前端消费
+```
+
+#### 后端排队机制
+
+同一个 Session 的多个请求通过 `asyncio.Queue`（`req_queue`）串行排队：
+
+- **`agent_runner`** 是一个常驻的 `while True` 异步循环，通过 `await sess.get_request()` 阻塞等待新请求
+- 当 Agent 正在处理请求 A 时，前端可以继续发送请求 B、C
+- 请求 B、C 进入 `req_queue` 等待，A 处理完毕后自动消费 B
+
+每个 `AgentRequest` 对象拥有独立的 `response_queue`（`asyncio.Queue`），确保多个请求的 SSE 响应流互不干扰。
+
+#### 请求取消
+
+- 前端调用 `/stop?session_id=x&request_id=y`
+- 后端通过 `AgentRequest.cancel()` 取消对应的 `stream_task`（`asyncio.Task.cancel()`）
+- Agent 推理循环捕获 `CancelledError`，向前端推送取消事件
+
+#### 会话过期与资源释放
+
+- `GlobalSessionManager` 为每个 Session 启动一个 `validate_session` 协程
+- 每 0.1 秒检查 `last_activate` 时间戳，超过 `expires`（默认 60 秒）无活动则自动过期
+- 过期时：关闭所有 MCP 连接 → 释放 Sandbox → 从 sessions 字典中移除
+- Agent 的每次推理和工具调用都通过 Hook 自动续期（`activate()`）
+
+#### 前端排队
+
+- 用户在等待回复时可继续发消息，新消息进入前端队列（显示在输入框上方）
+- 支持 ✕ 取消排队消息
+- 当前回复结束后，自动将队首消息"发送"并开始处理
+
+#### 并发安全
+
+- `Session` 的所有状态修改通过 `asyncio.Lock` 保护
+- `GlobalSessionManager` 的 session 创建/销毁通过 `manager_lock` 保护
+- MCP 连接注册/释放在锁内执行，防止竞态
 
 ### 会话持久化
 
@@ -122,15 +185,15 @@ pip install -r requirements.txt
 # 必需
 export DASHSCOPE_API_KEY="your_api_key"
 
-# 可选（启用浏览器 MCP 时）
-export AGENTRUN_BROWSER_API_KEY="your_browser_api_key"
 ```
 
 ### 3. 启动
 
 ```bash
-python superagent.py
+python server.py
 ```
+
+访问 `http://localhost:8000` 即可使用。
 
 ---
 
@@ -138,14 +201,18 @@ python superagent.py
 
 ```
 openclaw/
-├── superagent.py          # 后端主程序（FastAPI + ReActAgent + 工具注册）
-├── chat.html              # 前端页面（React 单页应用，暗色主题）
-├── mcp_session.py         # 有状态 MCP 客户端会话管理
-├── .agents/skills/        # Agent 技能目录
-│   ├── find-skills/       #   技能发现
-│   ├── python-code-review/#   Python 代码审查
-│   └── xlsx/              #   Excel 处理
-├── sessions/              # 会话持久化（自动生成）
+├── server.py              # FastAPI 路由（/chat, /stop, /get_commands）
+├── superagent.py           # ReActAgent 创建、推理循环、SSE 流式输出
+├── tools.py                # 工具定义、系统提示词、深度研究指令
+├── datamodel.py            # 请求数据模型（ChatRequest, AgentRequest）
+├── model.py                # 模型封装（缓存标记、多模态 token 计数）
+├── session.py              # 会话管理、请求队列、MCP 连接池
+├── chat.html               # 前端页面（React 单页应用，暗色主题）
+├── .agents/skills/         # Agent 技能目录
+│   ├── find-skills/        #   技能发现
+│   ├── python-code-review/ #   Python 代码审查
+│   └── xlsx/               #   Excel 处理
+├── sessions/               # 会话持久化（自动生成）
 ├── requirements.txt
 └── README.md
 ```
